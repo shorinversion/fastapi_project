@@ -11,11 +11,12 @@ import pytest
 import pytest_asyncio
 from icecream import ic
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from src.configurations.settings import settings
-from src.models import books  # noqa
+from src.models import Book, Seller  # noqa
 from src.models.base import BaseModel
-from src.models.books import Book  # noqa F401
+from src.services.auth import get_password_hash, create_access_token
 
 # Переопределяем движок для запуска тестов и подключаем его к тестовой базе.
 # Это решает проблему с сохранностью данных в основной базе приложения.
@@ -24,10 +25,13 @@ from src.models.books import Book  # noqa F401
 async_test_engine = create_async_engine(
     settings.database_test_url,
     echo=True,
+    poolclass=NullPool,
 )
 
 # Создаем фабрику сессий для тестового движка.
-async_test_session = async_sessionmaker(async_test_engine, expire_on_commit=False, autoflush=False)
+async_test_session = async_sessionmaker(
+    async_test_engine, expire_on_commit=False, autoflush=False
+)
 
 
 # Получаем цикл событий для асинхорнного потока выполнения задач.
@@ -86,5 +90,26 @@ def test_app(override_get_async_session):
 @pytest_asyncio.fixture(scope="function")
 async def async_client(test_app):
     transport = httpx.ASGITransport(app=test_app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as test_client:
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://127.0.0.1:8000"
+    ) as test_client:
         yield test_client
+
+
+@pytest_asyncio.fixture(scope="function")
+async def sample_seller(db_session):
+    seller = Seller(
+        first_name="John",
+        last_name="Doe",
+        e_mail="john@example.com",
+        password=get_password_hash("pass"),
+    )
+    db_session.add(seller)
+    await db_session.flush()
+    return seller
+
+
+@pytest.fixture(scope="function")
+def auth_headers(sample_seller):
+    token = create_access_token(data={"sub": sample_seller.e_mail})
+    return {"Authorization": f"Bearer {token}"}

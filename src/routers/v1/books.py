@@ -1,9 +1,12 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Response, status, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 
 from src.configurations.database import get_async_session
+from src.configurations.security import get_current_seller
+from src.models.sellers import Seller
 from src.schemas import IncomingBook, PatchBook, ReturnedAllBooks, ReturnedBook
 from src.services import BookService
 
@@ -18,9 +21,21 @@ async def get_all_books(session: DBSession):
     return {"books": books}
 
 
-@books_router.post("/", response_model=ReturnedBook, status_code=status.HTTP_201_CREATED)
-async def create_book(book: IncomingBook, session: DBSession):
-    new_book = await BookService(session).add_book(book)
+@books_router.post(
+    "/", response_model=ReturnedBook, status_code=status.HTTP_201_CREATED
+)
+async def create_book(
+    book: IncomingBook,
+    session: DBSession,
+    current_seller: Seller = Depends(get_current_seller),
+):
+    # Принудительно привязываем книгу к текущему авторизованному продавцу
+    book.seller_id = current_seller.id
+
+    try:
+        new_book = await BookService(session).add_book(book)
+    except IntegrityError:
+        raise HTTPException(status_code=400, detail="Seller doesn't exist.")
 
     return new_book
 
@@ -45,7 +60,12 @@ async def delete_book(book_id: int, session: DBSession):
 
 
 @books_router.put("/{book_id}", response_model=ReturnedBook)
-async def update_book(book_id: int, new_book_data: ReturnedBook, session: DBSession):
+async def update_book(
+    book_id: int,
+    new_book_data: ReturnedBook,
+    session: DBSession,
+    current_seller: Seller = Depends(get_current_seller),
+):
 
     updated_book = await BookService(session).update_book(book_id, new_book_data)
 
