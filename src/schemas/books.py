@@ -26,6 +26,7 @@ class PatchBook(BaseModel):
 
 # Класс для валидации входящих данных. Не содержит id так как его присваивает БД.
 class IncomingBook(BaseBook):
+    seller_id: int
     pages: int = Field(
         default=100, alias="count_pages"
     )  # Пример использования тонкой настройки полей. Передачи в них метаинформации.
@@ -43,6 +44,7 @@ class IncomingBook(BaseBook):
 class ReturnedBook(BaseBook):  # {"id": 1, "title": "Clean Code", ....}
     id: int
     pages: int
+    seller_id: int
 
 
 # Класс для возврата массива объектов "Книга"

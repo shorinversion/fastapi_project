@@ -20,6 +20,7 @@ class BookService:
                 "author": book.author,
                 "year": book.year,
                 "pages": book.pages,
+                "seller_id": book.seller_id,
             }
         )
 
@@ -38,7 +39,9 @@ class BookService:
         else:
             return False
 
-    async def update_book(self, book_id: int, new_book_data: ReturnedBook) -> Book | None:
+    async def update_book(
+        self, book_id: int, new_book_data: ReturnedBook
+    ) -> Book | None:
         # book = fake_storage.get(book_id, None)
         # if book:
         # Оператор "морж", позволяющий одновременно и присвоить значение и проверить его. Заменяет то, что закомментировано выше.
@@ -47,12 +50,15 @@ class BookService:
             updated_book.author = new_book_data.author
             updated_book.pages = new_book_data.pages
             updated_book.year = new_book_data.year
+            updated_book.seller_id = new_book_data.seller_id
 
             await self.session.flush()
 
             return updated_book
 
-    async def partial_update_book(self, book_id: int, patched_book: PatchBook) -> Book | None:
+    async def partial_update_book(
+        self, book_id: int, patched_book: PatchBook
+    ) -> Book | None:
         if book := await self.session.get(Book, book_id):
 
             if patched_book.title is not None and patched_book.title != book.title:
@@ -75,6 +81,8 @@ class BookService:
         # books: [{"id": 1, "title": "blabla", ...., "year": 2023},{...}]
 
         query = select(Book)  # SELECT * FROM boocs_table;
-        result = await self.session.execute(query)  # await session.execute(select(Book))
+        result = await self.session.execute(
+            query
+        )  # await session.execute(select(Book))
 
         return result.scalars().all()

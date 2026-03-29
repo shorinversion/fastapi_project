@@ -3,21 +3,24 @@ from fastapi import status
 from icecream import ic
 from sqlalchemy import select
 
-from src.models.books import Book
+from src.models import Book, Seller
 
 API_V1_URL_PREFIX = "/api/v1/books"
 
 
 # Тест на ручку создающую книгу
 @pytest.mark.asyncio()
-async def test_create_book(async_client):
+async def test_create_book(async_client, sample_seller, auth_headers):
     data = {
         "title": "Clean Architecture",
         "author": "Robert Martin",
         "count_pages": 300,
         "year": 2025,
+        "seller_id": sample_seller.id,
     }
-    response = await async_client.post(f"{API_V1_URL_PREFIX}/", json=data)
+    response = await async_client.post(
+        f"{API_V1_URL_PREFIX}/", json=data, headers=auth_headers
+    )
 
     assert response.status_code == status.HTTP_201_CREATED
 
@@ -31,29 +34,45 @@ async def test_create_book(async_client):
         "author": "Robert Martin",
         "pages": 300,
         "year": 2025,
+        "seller_id": sample_seller.id,
     }
 
 
 @pytest.mark.asyncio()
-async def test_create_book_with_old_year(async_client):
+async def test_create_book_with_old_year(async_client, sample_seller, auth_headers):
     data = {
         "title": "Clean Architecture",
         "author": "Robert Martin",
         "count_pages": 300,
         "year": 1986,
+        "seller_id": sample_seller.id,
     }
-    response = await async_client.post(f"{API_V1_URL_PREFIX}/", json=data)
+    response = await async_client.post(
+        f"{API_V1_URL_PREFIX}/", json=data, headers=auth_headers
+    )
 
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
 # Тест на ручку получения списка книг
 @pytest.mark.asyncio()
-async def test_get_books(db_session, async_client):
+async def test_get_books(db_session, async_client, sample_seller):
     # Создаем книги вручную, а не через ручку, чтобы нам не попасться на ошибку которая
     # может случиться в POST ручке
-    book = Book(author="Pushkin", title="Eugeny Onegin", year=2021, pages=104)
-    book_2 = Book(author="Lermontov", title="Mziri", year=2021, pages=108)
+    book = Book(
+        author="Pushkin",
+        title="Eugeny Onegin",
+        year=2021,
+        pages=104,
+        seller_id=sample_seller.id,
+    )
+    book_2 = Book(
+        author="Lermontov",
+        title="Mziri",
+        year=2021,
+        pages=108,
+        seller_id=sample_seller.id,
+    )
 
     db_session.add_all([book, book_2])
     await db_session.flush()
@@ -62,7 +81,9 @@ async def test_get_books(db_session, async_client):
 
     assert response.status_code == status.HTTP_200_OK
 
-    assert len(response.json()["books"]) == 2  # Опасный паттерн! Если в БД есть данные, то тест упадет
+    assert (
+        len(response.json()["books"]) == 2
+    )  # Опасный паттерн! Если в БД есть данные, то тест упадет
 
     # Проверяем интерфейс ответа, на который у нас есть контракт.
     assert response.json() == {
@@ -73,6 +94,7 @@ async def test_get_books(db_session, async_client):
                 "year": 2021,
                 "id": book.id,
                 "pages": 104,
+                "seller_id": sample_seller.id,
             },
             {
                 "title": "Mziri",
@@ -80,6 +102,7 @@ async def test_get_books(db_session, async_client):
                 "year": 2021,
                 "id": book_2.id,
                 "pages": 108,
+                "seller_id": sample_seller.id,
             },
         ]
     }
@@ -87,11 +110,23 @@ async def test_get_books(db_session, async_client):
 
 # Тест на ручку получения одной книги
 @pytest.mark.asyncio()
-async def test_get_single_book(db_session, async_client):
+async def test_get_single_book(db_session, async_client, sample_seller):
     # Создаем книги вручную, а не через ручку, чтобы нам не попасться на ошибку которая
     # может случиться в POST ручке
-    book = Book(author="Pushkin", title="Eugeny Onegin", year=2001, pages=104)
-    book_2 = Book(author="Lermontov", title="Mziri", year=1997, pages=104)
+    book = Book(
+        author="Pushkin",
+        title="Eugeny Onegin",
+        year=2001,
+        pages=104,
+        seller_id=sample_seller.id,
+    )
+    book_2 = Book(
+        author="Lermontov",
+        title="Mziri",
+        year=1997,
+        pages=104,
+        seller_id=sample_seller.id,
+    )
 
     db_session.add_all([book, book_2])
     await db_session.flush()
@@ -105,16 +140,23 @@ async def test_get_single_book(db_session, async_client):
         "title": "Eugeny Onegin",
         "author": "Pushkin",
         "year": 2001,
-        "pages": 104,
         "id": book.id,
+        "pages": 104,
+        "seller_id": sample_seller.id,
     }
 
 
 @pytest.mark.asyncio()
-async def test_get_single_book_with_wrong_id(db_session, async_client):
+async def test_get_single_book_with_wrong_id(db_session, async_client, sample_seller):
     # Создаем книги вручную, а не через ручку, чтобы нам не попасться на ошибку которая
     # может случиться в POST ручке
-    book = Book(author="Pushkin", title="Eugeny Onegin", year=2001, pages=104)
+    book = Book(
+        author="Pushkin",
+        title="Eugeny Onegin",
+        year=2001,
+        pages=104,
+        seller_id=sample_seller.id,
+    )
 
     db_session.add(book)
     await db_session.flush()
@@ -126,10 +168,16 @@ async def test_get_single_book_with_wrong_id(db_session, async_client):
 
 # Тест на ручку обновления книги
 @pytest.mark.asyncio()
-async def test_update_book(db_session, async_client):
+async def test_update_book(db_session, async_client, sample_seller, auth_headers):
     # Создаем книги вручную, а не через ручку, чтобы нам не попасться на ошибку которая
     # может случиться в POST ручке
-    book = Book(author="Pushkin", title="Eugeny Onegin", year=2001, pages=104)
+    book = Book(
+        author="Pushkin",
+        title="Eugeny Onegin",
+        year=2001,
+        pages=104,
+        seller_id=sample_seller.id,
+    )
 
     db_session.add(book)
     await db_session.flush()
@@ -140,11 +188,11 @@ async def test_update_book(db_session, async_client):
         "pages": 250,
         "year": 2024,
         "id": book.id,
+        "seller_id": sample_seller.id,
     }
 
     response = await async_client.put(
-        f"{API_V1_URL_PREFIX}/{book.id}",
-        json=data,
+        f"{API_V1_URL_PREFIX}/{book.id}", json=data, headers=auth_headers
     )
 
     assert response.status_code == status.HTTP_200_OK
@@ -157,11 +205,18 @@ async def test_update_book(db_session, async_client):
     assert res.pages == 250
     assert res.year == 2024
     assert res.id == book.id
+    assert res.seller_id == sample_seller.id
 
 
 @pytest.mark.asyncio()
-async def test_delete_book(db_session, async_client):
-    book = Book(author="Lermontov", title="Mtziri", pages=510, year=2024)
+async def test_delete_book(db_session, async_client, sample_seller):
+    book = Book(
+        author="Lermontov",
+        title="Mtziri",
+        pages=510,
+        year=2024,
+        seller_id=sample_seller.id,
+    )
 
     db_session.add(book)
     await db_session.flush()
@@ -179,8 +234,16 @@ async def test_delete_book(db_session, async_client):
 
 
 @pytest.mark.asyncio()
-async def test_delete_book_with_invalid_book_id(db_session, async_client):
-    book = Book(author="Lermontov", title="Mtziri", pages=510, year=2024)
+async def test_delete_book_with_invalid_book_id(
+    db_session, async_client, sample_seller
+):
+    book = Book(
+        author="Lermontov",
+        title="Mtziri",
+        pages=510,
+        year=2024,
+        seller_id=sample_seller.id,
+    )
 
     db_session.add(book)
     await db_session.flush()
